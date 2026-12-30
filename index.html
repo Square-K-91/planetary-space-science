@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>태양 흑점으로 자전주기를 계산해줄게 ☀️</title>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <style>
@@ -20,7 +21,7 @@
         }
         .card {
             background-color: #1e293b; border-radius: 16px; padding: 25px;
-            width: 450px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            width: 450px; max-width: 100%; box-sizing: border-box; box-shadow: 0 10px 25px rgba(0,0,0,0.5);
             border: 1px solid #334155;
         }
         .card h2 { margin-top: 0; color: #f8fafc; font-size: 1.2rem; border-bottom: 2px solid #334155; padding-bottom: 10px; }
@@ -38,33 +39,41 @@
             background-color: #0f172a; color: white; cursor: pointer;
         }
         
+        input[type="number"], select {
+            padding: 10px; border-radius: 8px; border: 1px solid #475569;
+            background-color: #0f172a; color: white; font-size: 1rem; box-sizing: border-box;
+        }
         /* 사진 영역 및 드래그 앤 드롭 반응 효과 */
         .image-container {
-            margin-top: 10px; width: 100%; aspect-ratio: 1 / 1;
+            margin-top: 10px; width: 100%; aspect-ratio: 1 / 1; box-sizing: border-box;
             background-color: #000; border-radius: 8px; overflow: hidden;
             display: flex; align-items: center; justify-content: center;
-            border: 2px dashed #475569; cursor: crosshair; position: relative;
-            transition: 0.3s;
+            border: 2px dashed #475569; position: relative; transition: 0.3s;
         }
-        .image-container.dragover {
-            border-color: #38bdf8; background-color: #1e293b;
-        }
-        .image-container img { width: 100%; height: 100%; display: none; object-fit: contain; }
-        
-        /* 흑점 마커 (빨간 점) */
-        .marker {
-            position: absolute; width: 12px; height: 12px;
-            background-color: #ef4444; border: 2px solid #ffffff;
-            border-radius: 50%; transform: translate(-50%, -50%);
-            pointer-events: none; display: none; z-index: 20;
-            box-shadow: 0 0 5px rgba(0,0,0,0.8);
-        }
+        .image-container.dragover { border-color: #38bdf8; background-color: #1e293b; }
+        .image-container canvas { width: 100%; height: 100%; display: none; cursor: crosshair; }
+        .image-container .hint { color: #94a3b8; font-size: 0.95rem; padding: 0 20px; text-align: center; }
 
-        .latitude-line {
-            position: absolute; left: 0; width: 100%; height: 0;
-            border-top: 2px dashed #f59e0b; pointer-events: none;
-            display: none; z-index: 10; box-shadow: 0 0 4px rgba(245, 158, 11, 0.8);
+        .place { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+        .place > div { display: flex; flex-direction: column; gap: 6px; flex: 1 1 130px; }
+        .place input, .place select { width: 100%; }
+        .place-card { width: 930px; max-width: 100%; box-sizing: border-box; margin-bottom: 30px; }
+        .note { font-size: 0.85rem; color: #94a3b8; line-height: 1.6; margin: 10px 0 0; }
+        .small-btn {
+            background: #0f172a; color: #38bdf8; border: 1px solid #38bdf8; border-radius: 8px;
+            padding: 10px 14px; font-size: 0.95rem; font-weight: bold; cursor: pointer;
         }
+        .small-btn:disabled { opacity: 0.4; cursor: default; }
+        .north { background: #0f172a; border-radius: 8px; padding: 14px; margin-bottom: 15px; font-size: 0.9rem; line-height: 1.6; }
+        .north table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+        .north td { padding: 4px 0; border-bottom: 1px solid #1e293b; }
+        .north td:last-child { text-align: right; font-weight: bold; white-space: nowrap; }
+        .north tr.sum td { color: #38bdf8; border-bottom: none; }
+        .warn { color: #fbbf24; }
+        input[type="range"] { width: 100%; accent-color: #38bdf8; }
+        details { margin-bottom: 15px; font-size: 0.9rem; color: #cbd5e1; line-height: 1.6; }
+        summary { cursor: pointer; padding: 6px 0; }
+        .message { min-height: 1.5em; margin-bottom: 15px; color: #fbbf24; line-height: 1.6; }
 
         .coord-display {
             margin-top: 15px; background-color: #0f172a; padding: 15px;
@@ -76,7 +85,7 @@
         /* 결과 영역 */
         .result-section {
             background-color: #1e293b; border-radius: 16px; padding: 30px;
-            width: 100%; max-width: 930px; border: 1px solid #38bdf8;
+            width: 100%; max-width: 930px; box-sizing: border-box; border: 1px solid #38bdf8;
             text-align: center;
         }
         .calc-btn {
@@ -85,7 +94,7 @@
             border-radius: 8px; cursor: pointer; margin-bottom: 20px; transition: 0.2s;
         }
         .calc-btn:hover { background-color: #7dd3fc; }
-        .result-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; }
+        .result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; }
         .result-box {
             background-color: #0f172a; padding: 20px; border-radius: 8px;
             border: 1px solid #475569;
@@ -97,26 +106,56 @@
 <body>
 
     <h1>☀️ 태양 흑점으로 자전주기를 계산해줄게</h1>
-    <p class="subtitle">다른 시기에 촬영한 태양 사진을 2개 업로드하고 동일한 위도의 흑점을 클릭한 뒤 '결과 계산하기' 버튼을 누르세요.</p>
+    <p class="subtitle">다른 날짜에 촬영한 태양 사진을 2개 업로드하면 태양의 북극이 위로 오도록 돌려줍니다.<br>두 사진에서 같은 흑점을 클릭한 뒤 '결과 계산하기' 버튼을 누르세요.</p>
+
+    <div class="card place-card">
+        <h2>촬영 장소</h2>
+        <div class="place">
+            <div><label for="city">지역</label><select id="city"></select></div>
+            <div><label for="lat">위도 (북위 +)</label><input type="number" id="lat" step="0.01" min="-90" max="90"></div>
+            <div><label for="lon">경도 (동경 +)</label><input type="number" id="lon" step="0.01" min="-180" max="180"></div>
+            <button class="small-btn" id="here">현재 위치</button>
+        </div>
+        <p class="note" id="place-note">씨스타 사진의 북극 방향은 촬영 시각과 장소로 계산합니다. 시·군 단위로 맞으면 충분합니다.</p>
+    </div>
 
     <div class="dashboard">
         <!-- 첫 번째 데이터 -->
         <div class="card">
             <h2>첫 번째 데이터</h2>
             <div class="input-group">
-                <label>이미지 업로드 (이곳에 파일을 끌어다 놓으세요)</label>
-                <input type="file" id="upload1" accept="image/*">
+                <label for="upload1">이미지 업로드 (이곳에 파일을 끌어다 놓으세요)</label>
+                <input type="file" id="upload1" accept="image/*,.txt,.fit,.fits" multiple>
                 <div class="image-container" id="container1">
-                    <img id="img1">
-                    <div class="latitude-line" id="line1"></div>
-                    <div class="marker" id="marker1"></div>
+                    <span class="hint" id="hint1">태양 사진을 올려 주세요.</span>
+                    <canvas id="canvas1" width="900" height="900"></canvas>
                 </div>
             </div>
-            <div class="input-group" style="margin-top: 15px;">
-                <label>촬영 일시 (자동 인식 또는 직접 선택)</label>
-                <input type="datetime-local" id="time1" step="60">
+            <div class="input-group">
+                <label for="kind1">사진 종류</label>
+                <select id="kind1">
+                    <option value="altaz">씨스타 (사진 위쪽이 하늘 꼭대기)</option>
+                    <option value="north">SDO 등 북극이 이미 위쪽인 사진</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label for="time1" id="time-label1">촬영 일시</label>
+                <input type="datetime-local" id="time1" step="1">
                 <div class="ocr-status" id="ocr-status1"></div>
             </div>
+            <div class="north" id="north1" hidden>
+                <table id="angles1"></table>
+                <div id="north-note1"></div>
+                <button class="small-btn" id="toggle1" style="margin:8px 0">원본 방향 보기</button>
+                <label for="fine1">방향 미세 조정: <span id="fine-out1">0.0</span>°</label>
+                <input type="range" id="fine1" min="-20" max="20" step="0.5" value="0">
+            </div>
+            <details id="disc1" hidden>
+                <summary>태양 테두리가 안 맞으면 직접 맞추기</summary>
+                <label for="cx1">좌우</label><input type="range" id="cx1">
+                <label for="cy1">상하</label><input type="range" id="cy1">
+                <label for="cr1">크기</label><input type="range" id="cr1">
+            </details>
             <div class="coord-display" id="coord1">사진을 올리고 흑점을 클릭하세요.</div>
         </div>
 
@@ -124,19 +163,38 @@
         <div class="card">
             <h2>두 번째 데이터</h2>
             <div class="input-group">
-                <label>이미지 업로드 (이곳에 파일을 끌어다 놓으세요)</label>
-                <input type="file" id="upload2" accept="image/*">
+                <label for="upload2">이미지 업로드 (이곳에 파일을 끌어다 놓으세요)</label>
+                <input type="file" id="upload2" accept="image/*,.txt,.fit,.fits" multiple>
                 <div class="image-container" id="container2">
-                    <img id="img2">
-                    <div class="latitude-line" id="line2"></div>
-                    <div class="marker" id="marker2"></div>
+                    <span class="hint" id="hint2">태양 사진을 올려 주세요.</span>
+                    <canvas id="canvas2" width="900" height="900"></canvas>
                 </div>
             </div>
-            <div class="input-group" style="margin-top: 15px;">
-                <label>촬영 일시 (자동 인식 또는 직접 선택)</label>
-                <input type="datetime-local" id="time2" step="60">
+            <div class="input-group">
+                <label for="kind2">사진 종류</label>
+                <select id="kind2">
+                    <option value="altaz">씨스타 (사진 위쪽이 하늘 꼭대기)</option>
+                    <option value="north">SDO 등 북극이 이미 위쪽인 사진</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label for="time2" id="time-label2">촬영 일시</label>
+                <input type="datetime-local" id="time2" step="1">
                 <div class="ocr-status" id="ocr-status2"></div>
             </div>
+            <div class="north" id="north2" hidden>
+                <table id="angles2"></table>
+                <div id="north-note2"></div>
+                <button class="small-btn" id="toggle2" style="margin:8px 0">원본 방향 보기</button>
+                <label for="fine2">방향 미세 조정: <span id="fine-out2">0.0</span>°</label>
+                <input type="range" id="fine2" min="-20" max="20" step="0.5" value="0">
+            </div>
+            <details id="disc2" hidden>
+                <summary>태양 테두리가 안 맞으면 직접 맞추기</summary>
+                <label for="cx2">좌우</label><input type="range" id="cx2">
+                <label for="cy2">상하</label><input type="range" id="cy2">
+                <label for="cr2">크기</label><input type="range" id="cr2">
+            </details>
             <div class="coord-display" id="coord2">사진을 올리고 흑점을 클릭하세요.</div>
         </div>
     </div>
@@ -144,6 +202,7 @@
     <!-- 계산 결과 출력 영역 -->
     <div class="result-section">
         <button class="calc-btn" onclick="calculateRotation()">결과 계산하기</button>
+        <div class="message" id="message" role="status"></div>
         <div class="result-grid">
             <div class="result-box">
                 <div class="result-title">평균 위도</div>
@@ -158,192 +217,454 @@
                 <div class="result-value" id="res-time">-</div>
             </div>
             <div class="result-box">
-                <div class="result-title">자전 주기</div>
+                <div class="result-title">지구에서 본 자전 주기 (회합주기)</div>
                 <div class="result-value" id="res-period" style="color:#38bdf8;">-</div>
+            </div>
+            <div class="result-box">
+                <div class="result-title">실제 자전 주기 (항성주기)</div>
+                <div class="result-value" id="res-sidereal" style="color:#38bdf8;">-</div>
             </div>
         </div>
     </div>
 
     <script>
-        const data = {
-            1: { x: null, y: null, width: null, height: null },
-            2: { x: null, y: null, width: null, height: null }
-        };
+        const $ = id => document.getElementById(id);
+        const RAD = Math.PI / 180;
+        const sind = d => Math.sin(d * RAD), cosd = d => Math.cos(d * RAD), tand = d => Math.tan(d * RAD);
+        const atan2d = (y, x) => Math.atan2(y, x) / RAD;
+        const wrap = d => ((d + 180) % 360 + 360) % 360 - 180;
 
-        // 파일 처리 및 OCR 실행 공통 함수
-        function handleFile(file, num) {
-            const imageElement = document.getElementById(`img${num}`);
-            if (file) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    imageElement.src = e.target.result;
-                    imageElement.style.display = 'block';
-                    
-                    // 사진이 완전히 로드된 후 OCR 실행
-                    imageElement.onload = function() {
-                        autoDetectDate(imageElement, num);
-                    };
-                };
-                reader.readAsDataURL(file);
-            }
+        // ===== 1. 태양의 방향 계산 (Meeus, Astronomical Algorithms 25장, 29장) =====
+        // P: 천구의 북쪽에서 동쪽으로 잰 태양 북극의 방향, B0: 태양면 중심의 위도, L0: 중심의 캐링턴 경도
+        function sunGeometry(date, lat, lon) {
+            const JD = date.getTime() / 86400000 + 2440587.5;
+            const T = (JD + 69 / 86400 - 2451545) / 36525;
+            const L = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
+            const M = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
+            const C = (1.914602 - 0.004817 * T) * sind(M) + (0.019993 - 0.000101 * T) * sind(2 * M) + 0.000289 * sind(3 * M);
+            const omega = 125.04 - 1934.136 * T;
+            const lam = L + C - 0.00569;                 // 광행차 보정
+            const lamApp = lam - 0.00478 * sind(omega);  // 장동 보정
+            const eps = 23.439291 - 0.0130042 * T + 0.00256 * cosd(omega);
+
+            const I = 7.25, K = 73.6667 + 1.3958333 * (JD - 2396758) / 36525;
+            const P = Math.atan(-cosd(lamApp) * tand(eps)) / RAD + Math.atan(-cosd(lam - K) * tand(I)) / RAD;
+            const B0 = Math.asin(sind(lam - K) * sind(I)) / RAD;
+            const eta = atan2d(-sind(lam - K) * cosd(I), -cosd(lam - K));
+            const L0 = eta - (JD - 2398220) * 360 / 25.38;
+
+            // 시간각 H와 시차각 q (사진 위쪽인 천정이 천구의 북쪽에서 동쪽으로 얼마나 돌아가 있는가)
+            const ra = atan2d(cosd(eps) * sind(lamApp), cosd(lamApp));
+            const dec = Math.asin(sind(eps) * sind(lamApp)) / RAD;
+            const gmst = 280.46061837 + 360.98564736629 * (JD - 2451545);
+            const H = wrap(gmst + lon - ra);
+            const q = atan2d(sind(H), tand(lat) * cosd(dec) - sind(dec) * cosd(H));
+            const alt = Math.asin(sind(lat) * sind(dec) + cosd(lat) * cosd(dec) * cosd(H)) / RAD;
+            return { P, B0, L0: wrap(L0), q, alt };
         }
 
-        function setupObservationCard(num) {
-            const uploadInput = document.getElementById(`upload${num}`);
-            const imageElement = document.getElementById(`img${num}`);
-            const coordDisplay = document.getElementById(`coord${num}`);
-            const container = document.getElementById(`container${num}`);
-            const marker = document.getElementById(`marker${num}`);
-
-            // 1. 파일 선택기로 업로드
-            uploadInput.addEventListener('change', function(event) {
-                handleFile(event.target.files[0], num);
-            });
-
-            // 2. 드래그 앤 드롭으로 업로드
-            container.addEventListener('dragover', (e) => {
-                e.preventDefault();
-                container.classList.add('dragover');
-            });
-            container.addEventListener('dragleave', (e) => {
-                e.preventDefault();
-                container.classList.remove('dragover');
-            });
-            container.addEventListener('drop', (e) => {
-                e.preventDefault();
-                container.classList.remove('dragover');
-                handleFile(e.dataTransfer.files[0], num);
-            });
-
-            // 3. 흑점 클릭 이벤트 (좌표 저장, 마커 표시, 위/경도 실시간 계산)
-            imageElement.addEventListener('click', function(event) {
-                const clickX = event.offsetX;
-                const clickY = event.offsetY;
-                const imgWidth = event.target.clientWidth;
-                const imgHeight = event.target.clientHeight;
-                
-                data[num].x = clickX;
-                data[num].y = clickY;
-                data[num].width = imgWidth;
-                data[num].height = imgHeight;
-                
-                // 마커 위치 업데이트
-                marker.style.left = `${clickX}px`;
-                marker.style.top = `${clickY}px`;
-                marker.style.display = 'block';
-
-                // 실시간 구면 좌표(위도/경도) 계산
-                const coords = getSphericalCoords(clickX, clickY, imgWidth, imgHeight);
-                let latLonHtml = "";
-                
-                if (coords) {
-                    latLonHtml = `<br><span style="color:#38bdf8;">환산 결과: 위도 ${coords.lat.toFixed(1)}°, 경도 ${coords.lon.toFixed(1)}°</span>`;
-                } else {
-                    latLonHtml = `<br><span style="color:#ef4444;">태양 영역을 벗어났습니다.</span>`;
-                }
-                
-                coordDisplay.innerHTML = `<span style="color:#fff;">선택 픽셀: X ${Math.round(clickX)}, Y ${Math.round(clickY)}</span>${latLonHtml}`;
-
-                // 위도 가이드라인 업데이트
-                const line1 = document.getElementById('line1');
-                const line2 = document.getElementById('line2');
-                line1.style.top = `${clickY}px`;
-                line2.style.top = `${clickY}px`;
-                line1.style.display = 'block';
-                line2.style.display = 'block';
-            });
-        }
-
-        setupObservationCard(1);
-        setupObservationCard(2);
-
-        // OCR 자동 인식 함수
-        function autoDetectDate(imgElement, num) {
-            const statusDiv = document.getElementById(`ocr-status${num}`);
-            statusDiv.innerText = "🔍 이미지에서 촬영 일시 읽는 중...";
-
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            canvas.width = imgElement.naturalWidth;
-            canvas.height = imgElement.naturalHeight;
-            ctx.drawImage(imgElement, 0, 0);
-
-            const cropX = 0;
-            const cropY = Math.floor(canvas.height * 0.90);
-            const cropW = Math.floor(canvas.width * 0.60);
-            const cropH = Math.floor(canvas.height * 0.10);
-
-            const cropCanvas = document.createElement('canvas');
-            cropCanvas.width = cropW;
-            cropCanvas.height = cropH;
-            const cropCtx = cropCanvas.getContext('2d');
-            cropCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-
-            if (window.Tesseract) {
-                Tesseract.recognize(cropCanvas, 'eng')
-                    .then(({ data: { text } }) => {
-                        const match = text.match(/(\d{4})[._\s]?(\d{2})[._\s]?(\d{2})[._\s]?(\d{2})(\d{2})/);
-                        if (match) {
-                            const [_, y, m, d, hh, mm] = match;
-                            const formattedDate = `${y}-${m}-${d}T${hh}:${mm}`;
-                            document.getElementById(`time${num}`).value = formattedDate;
-                            statusDiv.innerText = `✅ 자동 입력됨: ${y}-${m}-${d} ${hh}:${mm}`;
-                        } else {
-                            statusDiv.innerText = "💡 날짜 자동인식 실패: 수동으로 달력에서 선택해주세요.";
-                        }
-                    })
-                    .catch(() => {
-                        statusDiv.innerText = "💡 날짜 수동 입력 가능";
-                    });
-            }
-        }
-
-        // 구면 좌표계 변환 함수
-        function getSphericalCoords(x, y, w, h) {
-            const Xc = w / 2;
-            const Yc = h / 2;
-            const R = w * 0.46; // 태양 반경 비율
-
-            let dy = (Yc - y) / R;
-            if (Math.abs(dy) > 1) return null;
-            
-            let lat_rad = Math.asin(dy);
-            let dx = (x - Xc) / (R * Math.cos(lat_rad));
-            if (Math.abs(dx) > 1) return null;
-            
-            let lon_rad = Math.asin(dx);
-
+        // 태양면의 위치(반지름=1, x는 서쪽, y는 북쪽)와 위도·경도 사이의 변환. 경도는 중앙 자오선에서 서쪽이 +
+        function toLatLon(x, y, B0) {
+            const r2 = x * x + y * y;
+            if (r2 >= 1) return null;
+            const z = Math.sqrt(1 - r2);
             return {
-                lat: lat_rad * (180 / Math.PI),
-                lon: lon_rad * (180 / Math.PI)
+                lat: Math.asin(y * cosd(B0) + z * sind(B0)) / RAD,
+                lon: atan2d(x, z * cosd(B0) - y * sind(B0)), edge: Math.sqrt(r2)
+            };
+        }
+        function fromLatLon(lat, lon, B0) {
+            return {
+                x: cosd(lat) * sind(lon),
+                y: sind(lat) * cosd(B0) - cosd(lat) * cosd(lon) * sind(B0),
+                z: sind(lat) * sind(B0) + cosd(lat) * cosd(lon) * cosd(B0)
             };
         }
 
-        // 자전주기 계산 함수
-        function calculateRotation() {
-            const time1 = new Date(document.getElementById('time1').value);
-            const time2 = new Date(document.getElementById('time2').value);
-
-            if(isNaN(time1) || isNaN(time2)) return alert("두 촬영 일시를 모두 설정해주세요!");
-            if(data[1].x === null || data[2].x === null) return alert("두 사진에서 모두 흑점을 클릭하여 마커를 표시해주세요!");
-
-            const diffTime = Math.abs(time2 - time1);
-            const diffDays = diffTime / (1000 * 60 * 60 * 24);
-
-            const coord1 = getSphericalCoords(data[1].x, data[1].y, data[1].width, data[1].height);
-            const coord2 = getSphericalCoords(data[2].x, data[2].y, data[2].width, data[2].height);
-
-            if(!coord1 || !coord2) return alert("태양 영역 밖을 클릭했습니다. 다시 흑점을 클릭해주세요.");
-
-            const avgLat = (coord1.lat + coord2.lat) / 2;
-            const deltaLon = Math.abs(coord2.lon - coord1.lon);
-            const rotationPeriod = 360 * (diffDays / deltaLon);
-
-            document.getElementById('res-lat').innerText = avgLat.toFixed(1) + "°";
-            document.getElementById('res-angle').innerText = deltaLon.toFixed(2) + "°";
-            document.getElementById('res-time').innerText = diffDays.toFixed(2) + "일";
-            document.getElementById('res-period').innerText = rotationPeriod.toFixed(2) + "일";
+        // ===== 2. 사진에서 촬영 시각과 위치 읽기 =====
+        // JPG 안의 EXIF 읽기
+        function readExif(buffer) {
+            const v = new DataView(buffer), out = {};
+            if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return out;
+            let p = 2;
+            while (p + 10 < v.byteLength) {
+                const marker = v.getUint16(p), len = v.getUint16(p + 2);
+                if ((marker & 0xFF00) !== 0xFF00 || marker === 0xFFDA) break;
+                if (marker === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) {
+                    const t = p + 10, le = v.getUint16(t) === 0x4949;
+                    const u16 = o => v.getUint16(o, le), u32 = o => v.getUint32(o, le);
+                    const ifd = (off, names) => {
+                        const r = {};
+                        for (let i = 0, n = u16(t + off); i < n; i++) {
+                            const e = t + off + 2 + i * 12, name = names[u16(e)];
+                            if (!name) continue;
+                            const type = u16(e + 2), count = u32(e + 4);
+                            if (type === 2) {
+                                const at = count > 4 ? t + u32(e + 8) : e + 8;
+                                let str = '';
+                                for (let k = 0; k < count; k++) { const c = v.getUint8(at + k); if (!c) break; str += String.fromCharCode(c); }
+                                r[name] = str.trim();
+                            } else if (type === 5) {
+                                const at = t + u32(e + 8); r[name] = [];
+                                for (let k = 0; k < count; k++) r[name].push(u32(at + k * 8) / u32(at + k * 8 + 4));
+                            } else if (type === 4) r[name] = u32(e + 8);
+                        }
+                        return r;
+                    };
+                    const main = ifd(u32(t + 4), { 0x010F: 'make', 0x0110: 'model', 0x0132: 'modified', 0x8769: 'exif', 0x8825: 'gps' });
+                    const ex = main.exif ? ifd(main.exif, { 0x9003: 'taken', 0x9011: 'offset' }) : {};
+                    const g = main.gps ? ifd(main.gps, { 1: 'ns', 2: 'lat', 3: 'ew', 4: 'lon' }) : {};
+                    out.device = [main.make, main.model].filter(Boolean).join(' ');
+                    out.taken = parseTime(ex.taken); out.modified = parseTime(main.modified);
+                    if (out.taken && /^[+-]\d\d:\d\d$/.test(ex.offset || '')) out.taken = localText(new Date(out.taken + ex.offset));
+                    const deg = a => a[0] + (a[1] || 0) / 60 + (a[2] || 0) / 3600;
+                    if (g.lat && g.lon) {
+                        const la = deg(g.lat) * (g.ns === 'S' ? -1 : 1), lo = deg(g.lon) * (g.ew === 'W' ? -1 : 1);
+                        if (isFinite(la) && isFinite(lo) && (la || lo)) out.place = [la, lo];
+                    }
+                    break;
+                }
+                p += 2 + len;
+            }
+            return out;
         }
+
+        // "2026-12-30-101530", "20261230-101530", "2026:12:30 10:15:30" 같은 날짜와 시각 찾기
+        function parseTime(text) {
+            const m = (text || '').match(/(20\d\d)[-._: ]?(\d\d)[-._: ]?(\d\d)[-._: T]*(\d\d)[-._:]?(\d\d)(?:[-._:]?(\d\d))?/);
+            if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31 || +m[4] > 23 || +m[5] > 59) return null;
+            return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${+m[6] < 60 ? m[6] : '00'}`;
+        }
+        function localText(d) {
+            const z = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+        }
+        // 씨스타 FIT 파일과 RAW 영상의 .txt 기록: 위치(SITELAT, SITELONG)와 시각(DATE-OBS, 세계시)
+        function readHeader(text) {
+            const get = k => { const m = text.match(new RegExp(k + "\\s*=\\s*'?([^\\s'/]+)")); return m && m[1]; };
+            const la = parseFloat(get('SITELAT')), lo = parseFloat(get('SITELONG')), t = parseTime(get('DATE-OBS'));
+            return { place: isFinite(la) && isFinite(lo) ? [la, lo] : null, time: t && localText(new Date(t + 'Z')) };
+        }
+
+        // ===== 3. 사진에서 태양 원반 찾기 =====
+        function findDisc(img) {
+            const W = img.naturalWidth, H = img.naturalHeight, k = Math.min(1, 1400 / Math.max(W, H));
+            const w = Math.round(W * k), h = Math.round(H * k);
+            const c = document.createElement('canvas'); c.width = w; c.height = h;
+            const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+            const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h), hist = new Float64Array(256);
+            for (let i = 0; i < w * h; i++) hist[lum[i] = (px[4 * i] + px[4 * i + 1] + px[4 * i + 2]) / 3]++;
+            // 밝은 원반과 어두운 배경을 나누는 밝기 (오츠 방법)
+            let total = 0, sumB = 0, wB = 0, best = -1, th = 128;
+            for (let i = 0; i < 256; i++) total += i * hist[i];
+            for (let i = 0; i < 256; i++) {
+                wB += hist[i]; sumB += i * hist[i];
+                const wF = w * h - wB; if (!wB || !wF) continue;
+                const d = sumB / wB - (total - sumB) / wF, s = wB * wF * d * d;
+                if (s > best) { best = s; th = i; }
+            }
+            // 가장 큰 밝은 덩어리
+            const seen = new Uint8Array(w * h), stack = new Int32Array(w * h); let big = null;
+            for (let s = 0; s < w * h; s++) {
+                if (seen[s] || lum[s] <= th) continue;
+                let top = 0, n = 0, sx = 0, sy = 0; stack[top++] = s; seen[s] = 1;
+                while (top) {
+                    const i = stack[--top], x = i % w, y = (i - x) / w; n++; sx += x; sy += y;
+                    if (x > 0 && !seen[i - 1] && lum[i - 1] > th) { seen[i - 1] = 1; stack[top++] = i - 1; }
+                    if (x < w - 1 && !seen[i + 1] && lum[i + 1] > th) { seen[i + 1] = 1; stack[top++] = i + 1; }
+                    if (y > 0 && !seen[i - w] && lum[i - w] > th) { seen[i - w] = 1; stack[top++] = i - w; }
+                    if (y < h - 1 && !seen[i + w] && lum[i + w] > th) { seen[i + w] = 1; stack[top++] = i + w; }
+                }
+                if (!big || n > big.n) big = { n, x: sx / n, y: sy / n };
+            }
+            if (!big) return null;
+            // 중심에서 바깥으로 720방향의 가장자리를 찾아 원을 맞춘다. 벗어난 점은 버린다.
+            let pts = []; const reach = Math.sqrt(big.n / Math.PI) * 1.3;
+            for (let a = 0; a < 720; a++) {
+                const ux = cosd(a / 2), uy = sind(a / 2);
+                for (let r = reach; r > 3; r -= 0.5) {
+                    const x = Math.round(big.x + r * ux), y = Math.round(big.y + r * uy);
+                    if (x < 2 || y < 2 || x > w - 3 || y > h - 3) continue;
+                    if (lum[y * w + x] > th) { if (r < reach - 1) pts.push([big.x + r * ux, big.y + r * uy]); break; }
+                }
+            }
+            let fit = null;
+            for (let pass = 0; pass < 6 && pts.length > 100; pass++) {
+                fit = fitCircle(pts); if (!fit) return null;
+                const dev = pts.map(p => Math.abs(Math.hypot(p[0] - fit.x, p[1] - fit.y) - fit.r));
+                fit.rms = Math.sqrt(dev.reduce((s, d) => s + d * d, 0) / dev.length);
+                const lim = Math.max(1, 2.2 * fit.rms), keep = pts.filter((p, i) => dev[i] <= lim);
+                if (keep.length === pts.length) break; pts = keep;
+            }
+            if (!fit || pts.length < 250 || fit.rms > fit.r * 0.02) return null;
+            return { x: (fit.x + 0.5) / k, y: (fit.y + 0.5) / k, r: fit.r / k };
+        }
+        function fitCircle(pts) {
+            let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= pts.length; my /= pts.length;
+            let uu = 0, vv = 0, uv = 0, a = 0, b = 0;
+            for (const p of pts) {
+                const u = p[0] - mx, v = p[1] - my, s = u * u + v * v;
+                uu += u * u; vv += v * v; uv += u * v; a += u * s / 2; b += v * s / 2;
+            }
+            const det = uu * vv - uv * uv; if (Math.abs(det) < 1e-9) return null;
+            const x = (a * vv - b * uv) / det, y = (b * uu - a * uv) / det;
+            return { x: x + mx, y: y + my, r: Math.sqrt(x * x + y * y + (uu + vv) / pts.length) };
+        }
+
+        // ===== 4. 화면 =====
+        const data = { 1: {}, 2: {} };
+        for (const n of [1, 2]) data[n] = { img: null, disc: null, spot: null, corrected: true, view: 0, job: 0, anim: 0 };
+        let guideLat = null;
+
+        const cities = [['서울', 37.57, 126.98], ['인천', 37.46, 126.71], ['수원', 37.26, 127.03], ['춘천', 37.88, 127.73], ['강릉', 37.75, 128.88],
+            ['청주', 36.64, 127.49], ['대전', 36.35, 127.38], ['전주', 35.82, 127.15], ['광주', 35.16, 126.85], ['대구', 35.87, 128.60],
+            ['포항', 36.02, 129.34], ['부산', 35.18, 129.08], ['창원', 35.23, 128.68], ['여수', 34.76, 127.66], ['제주', 33.50, 126.53]];
+        $('city').innerHTML = cities.map((c, i) => `<option value="${i}">${c[0]}</option>`).join('') + '<option value="">직접 입력</option>';
+
+        function setPlace(la, lo, note) {
+            $('lat').value = (+la).toFixed(2); $('lon').value = (+lo).toFixed(2);
+            const i = cities.findIndex(c => Math.abs(c[1] - la) < 0.011 && Math.abs(c[2] - lo) < 0.011);
+            $('city').value = i < 0 ? '' : i;
+            if (note) $('place-note').textContent = note;
+            try { localStorage.setItem('sunspot-place', JSON.stringify([+la, +lo])); } catch (e) { }
+            update(1); update(2);
+        }
+        $('city').onchange = () => { const c = cities[$('city').value]; if ($('city').value !== '') setPlace(c[1], c[2]); };
+        for (const id of ['lat', 'lon']) $(id).onchange = () => { if ($('lat').value !== '' && $('lon').value !== '') setPlace($('lat').value, $('lon').value); };
+        $('here').onclick = () => {
+            const fail = () => $('place-note').textContent = '현재 위치를 읽지 못했습니다. 지역을 골라 주세요.';
+            if (!navigator.geolocation) return fail();
+            navigator.geolocation.getCurrentPosition(p => setPlace(p.coords.latitude, p.coords.longitude, '현재 위치로 맞췄습니다. 촬영한 곳이 다르면 바꿔 주세요.'), fail, { timeout: 8000 });
+        };
+
+        function obsDate(n) {   // SDO 사진의 시각은 세계시(UTC), 나머지는 이 기기의 지역 시각
+            const t = $(`time${n}`).value; if (!t) return null;
+            const d = new Date(t + ($(`kind${n}`).value === 'north' ? 'Z' : '')); return isNaN(d) ? null : d;
+        }
+        // 이 사진의 태양 방향. turn: 사진을 시계 방향으로 돌릴 각도
+        function geometry(n) {
+            const date = obsDate(n); if (!date) return null;
+            const lat = parseFloat($('lat').value), lon = parseFloat($('lon').value);
+            const north = $(`kind${n}`).value === 'north';
+            if (!north && !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
+            const g = sunGeometry(date, north ? 0 : lat, north ? 0 : lon);
+            g.north = north; g.date = date; g.turn = (north ? 0 : wrap(g.P - g.q)) + (+$(`fine${n}`).value);
+            return g;
+        }
+        function spotCoords(n) {
+            const d = data[n], g = geometry(n); if (!d.spot || !d.disc || !g) return null;
+            const dx = (d.spot.x - d.disc.x) / d.disc.r, dy = (d.spot.y - d.disc.y) / d.disc.r, c = cosd(g.turn), s = sind(g.turn);
+            return toLatLon(dx * c - dy * s, -(dx * s + dy * c), g.B0);
+        }
+
+        async function handleFiles(files, n) {
+            const list = [...files]; if (!list.length) return;
+            const d = data[n], photo = list.find(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
+            const job = photo ? ++d.job : d.job;
+            let side = {};
+            for (const f of list) {
+                if (!/\.(txt|fits?)$/i.test(f.name)) continue;
+                const h = readHeader(await f.slice(0, 28800).text());
+                if (h.place) side.place = h.place;
+                if (/\.txt$/i.test(f.name) && h.time) side.time = h.time;   // FIT은 밤에 찍은 성단 파일일 수 있어 위치만 쓴다
+            }
+            if (job !== d.job) return;
+            const status = $(`ocr-status${n}`);
+            if (side.place) setPlace(side.place[0], side.place[1], '씨스타 기록 파일에서 촬영 장소를 읽었습니다.');
+            if (!photo) {
+                if (side.time) { $(`time${n}`).value = side.time; status.textContent = '✅ 씨스타 기록 파일에서 촬영 일시를 읽었습니다.'; }
+                else if (!side.place) status.textContent = '이 파일에서는 촬영 정보를 찾지 못했습니다.';
+                return update(n);
+            }
+            const ex = await photo.arrayBuffer().then(readExif).catch(() => ({}));
+            const img = new Image(), url = URL.createObjectURL(photo);
+            const ok = await new Promise(r => { img.onload = () => r(true); img.onerror = () => r(false); img.src = url; });
+            if (job !== d.job) return URL.revokeObjectURL(url);
+            if (!ok) { status.textContent = '이 사진은 열 수 없습니다. JPG나 PNG로 올려 주세요.'; return; }
+
+            d.img = img; d.spot = null; d.corrected = true; d.view = 0; $(`fine${n}`).value = 0; $(`time${n}`).value = '';
+            $(`canvas${n}`).style.display = 'block'; $(`hint${n}`).style.display = 'none';
+            const sdo = /hmi|aia|sdo|_(512|1024|2048|4096)_/i.test(photo.name);
+            $(`kind${n}`).value = sdo ? 'north' : 'altaz';
+
+            d.disc = findDisc(img);
+            const W = img.naturalWidth, H = img.naturalHeight, found = !!d.disc;
+            if (!found) d.disc = { x: W / 2, y: H / 2, r: Math.min(W, H) * 0.46 };
+            const m = Math.max(W, H);
+            for (const [id, key, lo, hi] of [['cx', 'x', 0, W], ['cy', 'y', 0, H], ['cr', 'r', m * 0.02, m * 0.6]]) {
+                const el = $(id + n); el.min = lo; el.max = hi; el.step = 0.5; el.value = d.disc[key];
+            }
+            $(`disc${n}`).hidden = false; $(`disc${n}`).open = !found;
+
+            if (ex.place && !side.place) setPlace(ex.place[0], ex.place[1], '사진에 기록된 촬영 장소를 읽었습니다.');
+            const named = parseTime(photo.name);
+            const pick = side.time ? [side.time, '씨스타 기록 파일'] : ex.taken ? [ex.taken, '사진의 촬영 정보'] : named ? [named, '파일 이름'] : null;
+            if (pick) {
+                $(`time${n}`).value = pick[0];
+                status.textContent = `✅ ${pick[1]}에서 촬영 일시를 읽었습니다.` + (ex.device ? ` (기기: ${ex.device})` : '');
+                if (pick[0] === ex.taken && named && Math.abs(new Date(named) - new Date(ex.taken)) > 600000) status.textContent += ` 파일 이름의 시각(${named.replace('T', ' ')})과 다르니 확인해 주세요.`;
+                update(n);
+            } else { update(n); autoDetectDate(img, n, job, ex.modified); }
+        }
+
+        // 사진 아래쪽에 적힌 날짜 읽기(OCR). 사진 정보와 파일 이름에 시각이 없을 때만 쓴다.
+        function autoDetectDate(img, n, job, modified) {
+            const status = $(`ocr-status${n}`);
+            const fail = () => {
+                if (job !== data[n].job || $(`time${n}`).value) return;
+                status.textContent = '💡 사진에서 촬영 일시를 찾지 못했습니다. 직접 골라 주세요.' + (modified ? ` (사진이 저장된 시각: ${modified.replace('T', ' ')})` : '');
+            };
+            if (!window.Tesseract) return fail();
+            status.textContent = '🔍 이미지에서 촬영 일시 읽는 중...';
+            const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement('canvas');
+            c.width = Math.floor(W * 0.6); c.height = Math.floor(H * 0.1);
+            c.getContext('2d').drawImage(img, 0, Math.floor(H * 0.9), c.width, c.height, 0, 0, c.width, c.height);
+            Tesseract.recognize(c, 'eng').then(({ data: { text } }) => {
+                if (job !== data[n].job || $(`time${n}`).value) return;
+                const t = parseTime(text); if (!t) return fail();
+                $(`time${n}`).value = t;
+                if (/SDO|HMI|AIA/i.test(text) || W === H) $(`kind${n}`).value = 'north';
+                status.textContent = '✅ 사진에 적힌 글자에서 촬영 일시를 읽었습니다.'; update(n);
+            }).catch(fail);
+        }
+
+        const fmt = (v, k = 1) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(k) + '°';
+        const turnText = v => `${v < 0 ? '반시계' : '시계'} 방향 ${Math.abs(v).toFixed(1)}°`;
+
+        function update(n) {
+            const d = data[n], g = geometry(n), north = $(`kind${n}`).value === 'north';
+            $(`time-label${n}`).textContent = north ? '촬영 일시 (세계시, UTC)' : '촬영 일시';
+            $(`fine-out${n}`).textContent = (+$(`fine${n}`).value).toFixed(1);
+            $(`north${n}`).hidden = !(d.img && g);
+            if (d.img && g) {
+                const row = (a, b, c = '') => `<tr class="${c}"><td>${a}</td><td>${b}</td></tr>`;
+                $(`angles${n}`).innerHTML = (north ? '' :
+                    row('P: 천구의 북쪽과 태양 북극 사이의 각', fmt(g.P)) + row('q: 천구의 북쪽과 사진 위쪽 사이의 각', fmt(g.q)) +
+                    row('촬영 당시 태양의 고도', fmt(g.alt))) +
+                    row('B₀: 태양면 중심의 위도', fmt(g.B0)) +
+                    row(north ? '사진을 돌린 각' : '사진을 돌린 각 (P − q' + (+$(`fine${n}`).value ? ' + 미세 조정' : '') + ')', turnText(g.turn), 'sum');
+                const note = $(`north-note${n}`); note.className = 'warn'; note.textContent = '';
+                if (!north && g.alt < 0) note.textContent = '이 시각과 장소에서는 태양이 지평선 아래에 있습니다. 촬영 일시와 장소를 확인해 주세요.';
+                else if (!north && g.alt > 60) note.textContent = `태양이 높을 때 찍은 사진입니다. 삼각대가 1° 기울면 북극 방향이 최대 ${(1 / cosd(g.alt)).toFixed(1)}° 어긋납니다.`;
+            } else if (d.img && !$(`time${n}`).value && !$(`ocr-status${n}`).textContent) $(`ocr-status${n}`).textContent = '촬영 일시를 골라 주세요.';
+            showCoords(n); turnTo(n);
+        }
+        function showCoords(n) {
+            const el = $(`coord${n}`), d = data[n];
+            if (!d.img) return;
+            if (!d.spot) { el.textContent = geometry(n) ? '흑점을 클릭하세요.' : '촬영 일시와 장소를 먼저 정해 주세요.'; return; }
+            const c = spotCoords(n);
+            el.innerHTML = c ? `<span style="color:#38bdf8;">위도 ${fmt(c.lat)}, 경도 ${fmt(c.lon)}</span><br>경도는 태양면 중앙에서 서쪽(오른쪽)이 +입니다.` +
+                (c.edge > 0.94 ? '<br><span class="warn">가장자리에 가까워 오차가 큽니다.</span>' : '') : '<span style="color:#ef4444;">태양 영역을 벗어났습니다.</span>';
+        }
+
+        // 원본 방향에서 북극이 위인 방향으로 서서히 돌린다
+        function turnTo(n) {
+            const d = data[n], g = geometry(n), goal = d.corrected && g ? g.turn : 0;
+            cancelAnimationFrame(d.anim);
+            const from = d.view, delta = wrap(goal - from), t0 = performance.now();
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(delta) < 1) { d.view = goal; return draw(n); }
+            const step = now => {
+                const t = Math.min(1, Math.max(0, now - t0) / 900), e = t * t * (3 - 2 * t);
+                d.view = t < 1 ? from + delta * e : goal; draw(n);
+                if (t < 1) d.anim = requestAnimationFrame(step);
+            };
+            d.anim = requestAnimationFrame(step);
+        }
+
+        const SIZE = 900, R = 400;   // 캔버스 크기와 화면 속 태양 반지름
+        function draw(n) {
+            const d = data[n]; if (!d.img) return;
+            const x = $(`canvas${n}`).getContext('2d'), g = geometry(n), k = R / d.disc.r;
+            x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#000'; x.fillRect(0, 0, SIZE, SIZE);
+            x.translate(SIZE / 2, SIZE / 2); x.rotate(d.view * RAD);
+            x.drawImage(d.img, -d.disc.x * k, -d.disc.y * k, d.img.naturalWidth * k, d.img.naturalHeight * k);
+            x.setTransform(1, 0, 0, 1, SIZE / 2, SIZE / 2);
+            x.lineWidth = 2; x.strokeStyle = '#38bdf8'; x.beginPath(); x.arc(0, 0, R, 0, 7); x.stroke();
+            if (g) {
+                x.rotate((d.view - g.turn) * RAD);   // 좌표망은 태양에 붙어 있다
+                const curve = (f, a, b) => {
+                    x.beginPath(); let pen = false;
+                    for (let t = a; t <= b; t += 3) {
+                        const p = f(t); if (p.z < 0) { pen = false; continue; }
+                        pen ? x.lineTo(p.x * R, -p.y * R) : x.moveTo(p.x * R, -p.y * R); pen = true;
+                    }
+                    x.stroke();
+                };
+                for (let la = -60; la <= 60; la += 30) {
+                    x.lineWidth = la ? 1.5 : 3; x.strokeStyle = la ? 'rgba(56,189,248,.45)' : 'rgba(56,189,248,.9)';
+                    curve(t => fromLatLon(la, t, g.B0), -180, 180);
+                }
+                x.lineWidth = 1.5; x.strokeStyle = 'rgba(56,189,248,.45)';
+                for (let lo = -60; lo <= 60; lo += 30) curve(t => fromLatLon(t, lo, g.B0), -90, 90);
+                if (guideLat !== null) {
+                    x.lineWidth = 4; x.strokeStyle = '#f59e0b'; x.setLineDash([14, 10]); curve(t => fromLatLon(guideLat, t, g.B0), -180, 180); x.setLineDash([]);
+                }
+                x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 6; x.strokeStyle = '#000'; x.fillStyle = '#fff';
+                for (const [t, px, py] of [['북', 0, -1], ['남', 0, 1], ['동', -1, 0], ['서', 1, 0]]) {
+                    x.save(); x.translate(px * 426, py * 426); x.rotate((g.turn - d.view) * RAD); x.strokeText(t, 0, 0); x.fillText(t, 0, 0); x.restore();
+                }
+            }
+            if (d.spot) {
+                x.setTransform(1, 0, 0, 1, SIZE / 2, SIZE / 2); x.rotate(d.view * RAD);
+                x.beginPath(); x.arc((d.spot.x - d.disc.x) * k, (d.spot.y - d.disc.y) * k, 14, 0, 7);
+                x.lineWidth = 7; x.strokeStyle = '#fff'; x.stroke(); x.lineWidth = 4; x.strokeStyle = '#ef4444'; x.stroke();
+            }
+        }
+
+        for (const n of [1, 2]) {
+            const box = $(`container${n}`), d = data[n];
+            $(`upload${n}`).onchange = e => handleFiles(e.target.files, n);
+            box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('dragover'); });
+            box.addEventListener('dragleave', () => box.classList.remove('dragover'));
+            box.addEventListener('drop', e => { e.preventDefault(); box.classList.remove('dragover'); handleFiles(e.dataTransfer.files, n); });
+            $(`canvas${n}`).onclick = e => {
+                const b = e.target.getBoundingClientRect(), k = d.disc.r / R;
+                const px = ((e.clientX - b.left) / b.width - 0.5) * SIZE * k, py = ((e.clientY - b.top) / b.height - 0.5) * SIZE * k;
+                const c = cosd(d.view), s = sind(d.view);
+                d.spot = { x: d.disc.x + px * c + py * s, y: d.disc.y - px * s + py * c };
+                const p = spotCoords(n); if (p) guideLat = p.lat;
+                showCoords(n); draw(1); draw(2);
+            };
+            $(`time${n}`).onchange = $(`kind${n}`).onchange = () => update(n);
+            $(`fine${n}`).oninput = () => {
+                $(`fine-out${n}`).textContent = (+$(`fine${n}`).value).toFixed(1);
+                update(n);
+            };
+            $(`toggle${n}`).onclick = e => {
+                d.corrected = !d.corrected; e.target.textContent = d.corrected ? '원본 방향 보기' : '북극을 위로 보기'; turnTo(n);
+            };
+            for (const [id, key] of [['cx', 'x'], ['cy', 'y'], ['cr', 'r']]) $(id + n).oninput = e => { d.disc[key] = +e.target.value; showCoords(n); draw(n); };
+        }
+
+        // ===== 5. 자전주기 계산 =====
+        function calculateRotation() {
+            const say = t => { $('message').textContent = t; };
+            for (const id of ['lat', 'angle', 'time', 'period', 'sidereal']) $('res-' + id).textContent = '-';
+            if (!data[1].img || !data[2].img) return say('태양 사진을 두 장 모두 올려 주세요.');
+            if (!data[1].spot || !data[2].spot) return say('두 사진에서 모두 흑점을 클릭해 주세요.');
+            const obs = [1, 2].map(n => ({ g: geometry(n), c: spotCoords(n) }));
+            if (!obs[0].g || !obs[1].g) return say('두 사진의 촬영 일시와 장소를 모두 정해 주세요.');
+            if (!obs[0].c || !obs[1].c) return say('태양 영역 밖을 클릭했습니다. 다시 흑점을 클릭해 주세요.');
+            obs.sort((a, b) => a.g.date - b.g.date);
+            const [a, b] = obs, days = (b.g.date - a.g.date) / 86400000;
+            if (days < 0.01) return say('두 사진의 촬영 일시가 같습니다. 다른 날짜의 사진을 써 주세요.');
+            const move = b.c.lon - a.c.lon;
+            $('res-lat').textContent = fmt((a.c.lat + b.c.lat) / 2);
+            $('res-angle').textContent = fmt(move, 2);
+            $('res-time').textContent = days.toFixed(2) + '일';
+            if (move <= 0) return say('흑점은 동쪽(왼쪽)에서 서쪽(오른쪽)으로 움직여야 합니다. 같은 흑점인지, 촬영 일시가 맞는지 확인해 주세요.');
+            // 지구의 공전을 빼면 별을 기준으로 한 실제 자전 속도가 된다 (캐링턴 좌표계는 하루 14.1844° 회전)
+            const sidereal = 360 / 25.38 + (move - wrap(a.g.L0 - b.g.L0 - 13.1988 * days) - 13.1988 * days) / days;
+            $('res-period').textContent = (360 * days / move).toFixed(2) + '일';
+            $('res-sidereal').textContent = (360 / sidereal).toFixed(2) + '일';
+            const gap = Math.abs(a.c.lat - b.c.lat);
+            say(gap > 3 ? `두 사진에서 잰 흑점의 위도가 ${gap.toFixed(1)}° 다릅니다. 같은 흑점이라면 위도가 거의 같아야 하니, 흑점 위치와 북극 방향을 확인해 보세요.`
+                : `두 사진에서 잰 흑점의 위도 차이는 ${gap.toFixed(1)}°입니다. 작을수록 북극 방향이 잘 맞은 것입니다.`);
+        }
+
+        let saved = null; try { saved = JSON.parse(localStorage.getItem('sunspot-place')); } catch (e) { }
+        if (Array.isArray(saved) && saved.every(Number.isFinite)) setPlace(saved[0], saved[1]); else setPlace(cities[0][1], cities[0][2]);
     </script>
 
 </body>
