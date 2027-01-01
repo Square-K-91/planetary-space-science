@@ -494,7 +494,7 @@
             d.img = img; d.eq = !!ex.eq; d.spot = null; d.corrected = true; d.view = 0; $(`fine${n}`).value = 0; $(`time${n}`).value = '';
             $(`canvas${n}`).style.display = 'block'; $(`hint${n}`).style.display = 'none';
             const sdo = /hmi|aia|sdo|_(512|1024|2048|4096)_/i.test(photo.name);
-            $(`kind${n}`).value = sdo ? 'north' : 'altaz';
+            $(`kind${n}`).value = sdo ? 'north' : ex.eq ? 'eq' : 'altaz';
 
             d.disc = findDisc(img);
             const W = img.naturalWidth, H = img.naturalHeight, found = !!d.disc;
@@ -554,7 +554,7 @@
                     row(north ? '사진을 돌린 각' : '사진을 돌린 각 (' + (kind === 'eq' ? 'P' : 'P − q') + (+$(`fine${n}`).value ? ' + 미세 조정' : '') + ')', turnText(g.turn), 'sum');
                 const note = $(`north-note${n}`); note.className = 'warn'; note.textContent = '';
                 if (!north && g.alt < 0) note.textContent = '이 시각과 장소에서는 태양이 지평선 아래에 있습니다. 촬영 일시와 장소를 확인해 주세요.';
-                else if (kind === 'altaz' && d.eq) note.textContent = "씨스타가 적도의 모드로 기록한 사진입니다. 삼각대를 기울여 찍었고 흑점 위치가 맞지 않으면 사진 종류를 '적도의 모드'로 바꿔 보세요.";
+                else if (kind === 'eq' && d.eq) note.textContent = "적도의 모드로 설정하고 찍은 사진입니다. 삼각대를 기울이지 않고 찍었다면 사진 종류를 '씨스타 (사진 위쪽이 하늘 꼭대기)'로 바꿔 주세요.";
                 else if (kind === 'altaz' && g.alt > 60) note.textContent = `태양이 높을 때 찍은 사진입니다. 삼각대가 1° 기울면 북극 방향이 최대 ${(1 / cosd(g.alt)).toFixed(1)}° 어긋납니다.`;
             } else if (d.img && !$(`time${n}`).value && !$(`ocr-status${n}`).textContent) $(`ocr-status${n}`).textContent = '촬영 일시를 골라 주세요.';
             showCoords(n); turnTo(n);
