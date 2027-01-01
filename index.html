@@ -135,6 +135,7 @@
                 <label for="kind1">사진 종류</label>
                 <select id="kind1">
                     <option value="altaz">씨스타 (사진 위쪽이 하늘 꼭대기)</option>
+                    <option value="eq">적도의 모드 (사진 위쪽이 천구의 북극)</option>
                     <option value="north">SDO 등 북극이 이미 위쪽인 사진</option>
                 </select>
             </div>
@@ -174,6 +175,7 @@
                 <label for="kind2">사진 종류</label>
                 <select id="kind2">
                     <option value="altaz">씨스타 (사진 위쪽이 하늘 꼭대기)</option>
+                    <option value="eq">적도의 모드 (사진 위쪽이 천구의 북극)</option>
                     <option value="north">SDO 등 북극이 이미 위쪽인 사진</option>
                 </select>
             </div>
@@ -322,6 +324,13 @@
                         const la = deg(g.lat) * (g.ns === 'S' ? -1 : 1), lo = deg(g.lon) * (g.ew === 'W' ? -1 : 1);
                         if (isFinite(la) && isFinite(lo) && (la || lo)) out.place = [la, lo];
                     }
+                    // 씨스타가 EXIF 안에 적어 두는 기록: header_date(세계시), lon_lat(경도, 위도), eqmode(적도의 모드)
+                    let raw = ''; for (let i = p + 4, end = Math.min(p + 2 + len, v.byteLength); i < end; i++) raw += String.fromCharCode(v.getUint8(i));
+                    const when = raw.match(/"header_date":"([^"]+)"/), at = raw.match(/"lon_lat":\[(-?[\d.]+),\s*(-?[\d.]+)\]/);
+                    const utc = when && parseTime(when[1]);
+                    if (utc) out.taken = localText(new Date(utc + 'Z'));
+                    if (at && (+at[1] || +at[2])) out.place = [+at[2], +at[1]];
+                    out.eq = /"eqmode":1/.test(raw);
                     break;
                 }
                 p += 2 + len;
@@ -353,7 +362,7 @@
             const c = document.createElement('canvas'); c.width = w; c.height = h;
             const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
             const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h), hist = new Float64Array(256);
-            for (let i = 0; i < w * h; i++) hist[lum[i] = (px[4 * i] + px[4 * i + 1] + px[4 * i + 2]) / 3]++;
+            for (let i = 0; i < w * h; i++) { lum[i] = (px[4 * i] + px[4 * i + 1] + px[4 * i + 2]) / 3; hist[lum[i]]++; }
             // 밝은 원반과 어두운 배경을 나누는 밝기 (오츠 방법)
             let total = 0, sumB = 0, wB = 0, best = -1, th = 128;
             for (let i = 0; i < 256; i++) total += i * hist[i];
@@ -445,10 +454,10 @@
         function geometry(n) {
             const date = obsDate(n); if (!date) return null;
             const lat = parseFloat($('lat').value), lon = parseFloat($('lon').value);
-            const north = $(`kind${n}`).value === 'north';
+            const kind = $(`kind${n}`).value, north = kind === 'north';
             if (!north && !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
             const g = sunGeometry(date, north ? 0 : lat, north ? 0 : lon);
-            g.north = north; g.date = date; g.turn = (north ? 0 : wrap(g.P - g.q)) + (+$(`fine${n}`).value);
+            g.date = date; g.turn = (north ? 0 : kind === 'eq' ? g.P : wrap(g.P - g.q)) + (+$(`fine${n}`).value);
             return g;
         }
         function spotCoords(n) {
@@ -482,7 +491,7 @@
             if (job !== d.job) return URL.revokeObjectURL(url);
             if (!ok) { status.textContent = '이 사진은 열 수 없습니다. JPG나 PNG로 올려 주세요.'; return; }
 
-            d.img = img; d.spot = null; d.corrected = true; d.view = 0; $(`fine${n}`).value = 0; $(`time${n}`).value = '';
+            d.img = img; d.eq = !!ex.eq; d.spot = null; d.corrected = true; d.view = 0; $(`fine${n}`).value = 0; $(`time${n}`).value = '';
             $(`canvas${n}`).style.display = 'block'; $(`hint${n}`).style.display = 'none';
             const sdo = /hmi|aia|sdo|_(512|1024|2048|4096)_/i.test(photo.name);
             $(`kind${n}`).value = sdo ? 'north' : 'altaz';
@@ -532,20 +541,21 @@
         const turnText = v => `${v < 0 ? '반시계' : '시계'} 방향 ${Math.abs(v).toFixed(1)}°`;
 
         function update(n) {
-            const d = data[n], g = geometry(n), north = $(`kind${n}`).value === 'north';
+            const d = data[n], g = geometry(n), kind = $(`kind${n}`).value, north = kind === 'north';
             $(`time-label${n}`).textContent = north ? '촬영 일시 (세계시, UTC)' : '촬영 일시';
             $(`fine-out${n}`).textContent = (+$(`fine${n}`).value).toFixed(1);
             $(`north${n}`).hidden = !(d.img && g);
             if (d.img && g) {
                 const row = (a, b, c = '') => `<tr class="${c}"><td>${a}</td><td>${b}</td></tr>`;
                 $(`angles${n}`).innerHTML = (north ? '' :
-                    row('P: 천구의 북쪽과 태양 북극 사이의 각', fmt(g.P)) + row('q: 천구의 북쪽과 사진 위쪽 사이의 각', fmt(g.q)) +
+                    row('P: 천구의 북쪽과 태양 북극 사이의 각', fmt(g.P)) + (kind === 'eq' ? '' : row('q: 천구의 북쪽과 사진 위쪽 사이의 각', fmt(g.q))) +
                     row('촬영 당시 태양의 고도', fmt(g.alt))) +
                     row('B₀: 태양면 중심의 위도', fmt(g.B0)) +
-                    row(north ? '사진을 돌린 각' : '사진을 돌린 각 (P − q' + (+$(`fine${n}`).value ? ' + 미세 조정' : '') + ')', turnText(g.turn), 'sum');
+                    row(north ? '사진을 돌린 각' : '사진을 돌린 각 (' + (kind === 'eq' ? 'P' : 'P − q') + (+$(`fine${n}`).value ? ' + 미세 조정' : '') + ')', turnText(g.turn), 'sum');
                 const note = $(`north-note${n}`); note.className = 'warn'; note.textContent = '';
                 if (!north && g.alt < 0) note.textContent = '이 시각과 장소에서는 태양이 지평선 아래에 있습니다. 촬영 일시와 장소를 확인해 주세요.';
-                else if (!north && g.alt > 60) note.textContent = `태양이 높을 때 찍은 사진입니다. 삼각대가 1° 기울면 북극 방향이 최대 ${(1 / cosd(g.alt)).toFixed(1)}° 어긋납니다.`;
+                else if (kind === 'altaz' && d.eq) note.textContent = "씨스타가 적도의 모드로 기록한 사진입니다. 삼각대를 기울여 찍었고 흑점 위치가 맞지 않으면 사진 종류를 '적도의 모드'로 바꿔 보세요.";
+                else if (kind === 'altaz' && g.alt > 60) note.textContent = `태양이 높을 때 찍은 사진입니다. 삼각대가 1° 기울면 북극 방향이 최대 ${(1 / cosd(g.alt)).toFixed(1)}° 어긋납니다.`;
             } else if (d.img && !$(`time${n}`).value && !$(`ocr-status${n}`).textContent) $(`ocr-status${n}`).textContent = '촬영 일시를 골라 주세요.';
             showCoords(n); turnTo(n);
         }
